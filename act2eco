@@ -1,0 +1,125 @@
+// Ajouter un équipement depuis le formulaire
+function addEquipmentFromForm() {
+    const type = document.getElementById('equipmentType').value;
+    const name = (type === "custom") ? document.getElementById('customEquipmentName').value : type;
+    const power = parseFloat(document.getElementById('equipmentPower').value);
+    const quantity = parseInt(document.getElementById('equipmentQuantity').value);
+    const hours = parseFloat(document.getElementById('equipmentHours').value);
+
+    if (!name || power <= 0 || quantity <= 0 || hours <= 0) return;
+
+    equipment.push({ name, power, quantity, hours, checked: true });
+    renderEquipmentList();
+    calculateResults();
+}
+
+// Affichage de la liste des équipements
+function renderEquipmentList() {
+    const list = document.getElementById('equipmentList');
+    list.innerHTML = '';
+    equipment.forEach((eq, index) => {
+        const div = document.createElement('div');
+        div.className = 'equipment-item';
+        div.innerHTML = `
+            <div class="equipment-header">
+                <input type="checkbox" ${eq.checked ? "checked" : ""} onchange="toggleEquipment(${index})">
+                <span class="equipment-name">${eq.name}</span>
+                <button class="remove-btn" onclick="removeEquipment(${index})">&times;</button>
+            </div>
+            <div class="equipment-details">
+                <div><strong>Puissance:</strong> ${eq.power} W</div>
+                <div><strong>Qté:</strong> ${eq.quantity}</div>
+                <div><strong>Heures/j:</strong> ${eq.hours}</div>
+            </div>
+        `;
+        list.appendChild(div);
+    });
+}
+
+// Activer/Désactiver un équipement
+function toggleEquipment(index) {
+    equipment[index].checked = !equipment[index].checked;
+    calculateResults();
+}
+
+// Supprimer un équipement
+function removeEquipment(index) {
+    equipment.splice(index, 1);
+    renderEquipmentList();
+    calculateResults();
+}
+
+// Calculs principaux
+function calculateResults() {
+    let dailyConsumptionWh = 0;
+    equipment.forEach(eq => {
+        if (eq.checked) {
+            dailyConsumptionWh += eq.power * eq.quantity * eq.hours;
+        }
+    });
+
+    // Conversion Wh -> kWh
+    const dailyConsumptionKWh = dailyConsumptionWh / 1000;
+    document.getElementById('consumptionResult').textContent = dailyConsumptionKWh.toFixed(2) + " kWh/jour";
+
+    // Hypothèse ensoleillement 4.5h
+    const peakPower = dailyConsumptionKWh / 4.5;
+    document.getElementById('powerResult').textContent = peakPower.toFixed(2) + " kWc";
+
+    // Batterie (autonomie * consommation)
+    const autonomy = parseInt(document.querySelector('input[name="autonomy"]:checked').value);
+    const totalStorageKWh = dailyConsumptionKWh * autonomy;
+
+    let recommendation = '';
+    let count12 = Math.ceil(totalStorageKWh / 1.2);
+    let count24 = Math.ceil(totalStorageKWh / 4.8);
+    let count48 = Math.ceil(totalStorageKWh / 9.6);
+
+    document.getElementById('count12v100ah').textContent = count12 + " unités";
+    document.getElementById('count24v200ah').textContent = count24 + " unités";
+    document.getElementById('count48v200ah').textContent = count48 + " unités";
+
+    if (count12 < count24 && count12 < count48) recommendation = "12V 100Ah ("+count12+" unités)";
+    else if (count24 < count48) recommendation = "24V 200Ah ("+count24+" unités)";
+    else recommendation = "48V 200Ah ("+count48+" unités)";
+
+    document.getElementById('batteryRecommendation').textContent = recommendation;
+
+    // Rentabilité
+    const cost = parseFloat(document.getElementById('investmentCost').value);
+    const priceKWh = parseFloat(document.getElementById('energyPrice').value);
+    const annualSavings = dailyConsumptionKWh * 365 * priceKWh;
+
+    document.getElementById('annualSavings').textContent = annualSavings.toFixed(0) + " DT";
+    document.getElementById('paybackPeriod').textContent = (cost / annualSavings).toFixed(1) + " ans";
+    document.getElementById('savings10years').textContent = (annualSavings * 10).toFixed(0) + " DT";
+    document.getElementById('savings20years').textContent = (annualSavings * 20).toFixed(0) + " DT";
+
+    // Nombre de panneaux
+    const panelPower = parseFloat(document.getElementById('panelPower').value);
+    document.getElementById('panelCount').textContent = Math.ceil((peakPower * 1000) / panelPower);
+
+    // CO2 économisé (0.7kg CO2 / kWh)
+    const co2Saving = dailyConsumptionKWh * 365 * 0.7;
+    document.getElementById('co2Saving').textContent = co2Saving.toFixed(0) + " kg CO2/an";
+
+    document.getElementById('financialAnalysis').textContent = 
+        "Avec une consommation de " + dailyConsumptionKWh.toFixed(2) + " kWh/jour et un coût initial de " + cost + " DT, le retour sur investissement est estimé à " + (cost / annualSavings).toFixed(1) + " ans.";
+}
+
+// Sauvegarde (localStorage)
+function saveData() {
+    localStorage.setItem('equipmentData', JSON.stringify(equipment));
+    alert('Données sauvegardées ✅');
+}
+
+// Préparer impression
+function preparePrint() {
+    const printDetails = document.getElementById('printDetails');
+    printDetails.innerHTML = '';
+    equipment.forEach(eq => {
+        if (eq.checked) {
+            printDetails.innerHTML += `<p>${eq.name} - ${eq.power}W x ${eq.quantity} (${eq.hours}h/j)</p>`;
+        }
+    });
+}
